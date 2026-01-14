@@ -1,61 +1,56 @@
 require("dotenv").config();
 const express = require("express");
 const app = express();
-
-const methodOverride = require("method-override");
+const PORT = process.env.PORT || 3000;
 const morgan = require("morgan");
-const authRoutes = require("./controllers/auth")
-const session = require('express-session')
+const methodOverride = require("method-override");
+const authRoutes = require("./controllers/auth");
+const session = require("express-session");
+const MongoStore = require('connect-mongo')
+const isSignedIn = require('./middleware/is-signed-in')
+const passUserToView = require('./middleware/pass-user-to-view')
+const applicationController = require('./controllers/application')
+const path = require('path')
+const passMessageToView = require('./middleware/pass-message-to-view')
 
-// Set the port from environment variable or default to 3000
-const port = process.env.PORT || 3000;
-const userController = require('./controllers/user')
-//Middlewares
-require('./db/connection')
-
-
-
-// Middleware to parse URL-encoded data from forms
-app.use(express.urlencoded({ extended: true }));
-// Middleware for using HTTP verbs such as PUT or DELETE
+// Middlewares
+require("./db/connection");
+app.use(express.static(path.join(__dirname, 'public')))
+app.use(morgan("tiny"));
 app.use(methodOverride("_method"));
-// Morgan for logging HTTP requests
-app.use(morgan('tiny'));
-app.use(session({
+app.use(express.urlencoded({ extended: true }));
+app.use(
+  session({
     secret: process.env.SESSION_SECRET,
     resave: false,
     saveUninitialized: true,
-}))
-
-
-//Routes
-
-app.get('/',(req,res) => {
-    res.render('index.ejs',{
-        user: req.session.user,
-        saveUninitialized:true,
-        store: MongoStore.create({
-            mongoUrl:process.env.MONGODB_URI
-        })
-    })
-})
-
-
-
-app.use( '/auth',authRoutes)
-//ROutes below this you must be signed in
-
-app.user('/users',userController)
-
-app.get('/vip-louge',(req,res)=>{
-    if(req.session.user){
-    res.send(`Welcome to the party ${req.session.user.username}`)
-    }else{
-        req.send('Sorry no guest allowed')
+    store: MongoStore.create({
+        mongoUrl: process.env.MONGODB_URI
+    }),
+    cookie: {
+        maxAge: 1000 * 60 * 60 * 24
     }
-})
 
+  })
+);
+app.use(passMessageToView)
 
-app.listen(port, () => {
-  console.log(`The express app is ready on port ${port}!`);
+// Routes
+app.use(passUserToView)
+
+app.get("/", (req, res) => {
+  res.render("index.ejs", {
+    user: req.session.user,
+  });
+});
+
+app.use("/auth", authRoutes);
+
+// Routes below this you must be signed in
+app.use(isSignedIn);
+
+app.use('/users/:userId/applications', applicationController)
+
+app.listen(PORT, () => {
+  console.log("This ship sailing on port", PORT);
 });
